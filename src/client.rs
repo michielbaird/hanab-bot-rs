@@ -1060,12 +1060,15 @@ impl BotClient {
 
     fn handle_chat(&mut self, data: &ChatMessage) {
         let ChatMessage {
-            text: msg,
+            text: raw,
             username: who,
             table_id,
             recipient,
             ..
         } = data;
+        // A command starts with `!`, or with `/` (hanab.live keeps `/<command>` for itself, but a PM can still carry one).
+        let normalized = raw.strip_prefix('/').map(|rest| format!("!{rest}"));
+        let msg = normalized.as_ref().unwrap_or(raw);
         // Only what people say (not the server, which has no one to answer).
         if who.is_empty() {
             return;

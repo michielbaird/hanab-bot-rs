@@ -497,6 +497,25 @@ fn it_answers_chat_commands() {
     assert!(s[3].contains("Fast mode is now on."));
 }
 
+#[test]
+fn it_takes_a_slash_for_the_command_character_too() {
+    logger::set_level(LogLevel::Off);
+    let (tx, mut rx) = unbounded_channel();
+    let mut client = BotClient::new(BotConfig::default(), tx);
+
+    client.handle_msg(&welcome("bot"));
+
+    client.handle_msg(&pm("friend", "/version"));
+    client.handle_msg(&pm("friend", "/settings HGroup5"));
+    client.handle_msg(&pm("friend", "/fastmode"));
+
+    let outs = drain(&mut rx);
+    let s = sends(&outs);
+    assert!(s[0].contains("hanab-bot-rs"));
+    assert!(s[1].contains("HGroup5"), "got {}", s[1]);
+    assert!(s[2].contains("Fast mode is now on."));
+}
+
 /// Joins a 2-player table as `name` and returns the first action the client sends.
 fn first_action(name: &str, table_id: usize) -> String {
     let (tx, mut rx) = unbounded_channel();
