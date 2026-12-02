@@ -227,9 +227,7 @@ fn end_condition(condition: EndCondition) -> i64 {
         EndCondition::Strikeout => 2,
         EndCondition::Timeout => 3,
         EndCondition::TerminatedByPlayer => 4,
-        EndCondition::SpeedrunFail => 5,
         EndCondition::IdleTimeout => 6,
-        EndCondition::CharacterSoftlock => 7,
         EndCondition::AllOrNothingFail => 8,
         EndCondition::AllOrNothingSoftlock => 9,
         EndCondition::TerminatedByVote => 10,
@@ -316,8 +314,8 @@ pub fn to_action(event: &GameEvent) -> Result<Option<Action>, String> {
             end_condition: end_condition(event.end_condition),
             player_index: event.player_index.map(PlayerIndex::index),
         }),
-        // (Not something the game model follows: who knows what, and how long the players took.)
-        GameEvent::CardIdentity(_) | GameEvent::PlayerTimes(_) => return Ok(None),
+        // (Not something the game model follows: how long the players took.)
+        GameEvent::PlayerTimes(_) => return Ok(None),
     }))
 }
 
@@ -521,10 +519,8 @@ fn options(options: &GameOptions) -> TableOptions {
         variant_id: Some(options.variant_id.get()),
         deck_plays: options.deck_plays,
         empty_clues: options.empty_clues,
-        detrimental_characters: options.detrimental_characters,
         one_extra_card: options.one_extra_card,
         one_less_card: options.one_less_card,
-        speedrun: options.speedrun,
         ..TableOptions::default()
     }
 }
@@ -1017,7 +1013,7 @@ mod tests {
 
     /// The phase of the state of a game in progress.
     fn in_progress() -> Value {
-        json!({"type": "playing", "clock": {"playerTimesMs": [0, 0], "turnElapsedMs": 0},
+        json!({"type": "playing", "clock": {"playerTimesMs": [0, 0], "turnElapsedMs": 0, "turnTimesMs": []},
             "pause": {"queued": false}, "connections": [true, true]})
     }
 
@@ -1236,7 +1232,7 @@ mod tests {
                 7,
                 &json!({"playerNames": ["bot", "human"], "mode": mode, "customDeal": false, "variant": {"variant": {"id": 0, "recipe": "r", "name": "No Variant", "suits": ["Red"]}, "suits": [{"name": "Red", "id": "red", "pip": "red"}], "colors": [{"name": "Red", "fill": "#ff0000"}]},
                     "seed": "p2v0s1", "startedAt": "2026-01-01T12:00:00.000Z",
-                    "options": {"variantId": 7, "deckPlays": true}, "characters": []}),
+                    "options": {"variantId": 7, "deckPlays": true}}),
             )
             .unwrap()
         };
@@ -1469,7 +1465,7 @@ mod tests {
                 7,
                 &json!({"playerNames": ["bot", "human"], "mode": {"type": "spectating", "x": 1},
                     "customDeal": false, "variant": {"variant": {"id": 0, "recipe": "r", "name": "No Variant", "suits": ["Red"]}, "suits": [{"name": "Red", "id": "red", "pip": "red"}], "colors": [{"name": "Red", "fill": "#ff0000"}]}, "startedAt": "2026-01-01T12:00:00.000Z", "options": {"variantId": 0},
-                    "characters": [], "rated": true})
+                    "rated": true})
             )
             .is_ok()
         );
@@ -1657,10 +1653,6 @@ mod tests {
                 })),
             ),
             // What the game model does not follow.
-            (
-                json!({"type": "cardIdentity", "playerIndex": 1, "order": 4, "identity": {"suitIndex": 3, "rank": 5}}),
-                None,
-            ),
             (
                 json!({"type": "playerTimes", "playerTimesMs": [1000, 2000], "durationMs": 5000}),
                 None,

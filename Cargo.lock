@@ -385,7 +385,7 @@ dependencies = [
 
 [[package]]
 name = "hanab-bot-rs"
-version = "1.6.5"
+version = "1.6.6"
 dependencies = [
  "futures-util",
  "hanabi-protocol",
@@ -403,7 +403,7 @@ dependencies = [
 [[package]]
 name = "hanabi-protocol"
 version = "0.1.0"
-source = "git+https://github.com/Hanabi-Live/hanabi-live?rev=c50a6bfa00c3cf079be790d8e409d50888493ddc#c50a6bfa00c3cf079be790d8e409d50888493ddc"
+source = "git+https://github.com/Hanabi-Live/hanabi-live?rev=5f5d3a172c195459c3ef2cb6c99c43497c74afb9#5f5d3a172c195459c3ef2cb6c99c43497c74afb9"
 dependencies = [
  "anyhow",
  "jsonschema",
