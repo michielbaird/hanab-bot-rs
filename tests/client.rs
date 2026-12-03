@@ -1253,7 +1253,8 @@ fn it_finds_a_variant_by_its_number() {
     );
 
     // A game of that variant starts.
-    let init = game_init(7, &["bot", "human"], "x").replace(r#""name":"No Variant""#, r#""name":"Five Again""#);
+    let init = game_init(7, &["bot", "human"], "x")
+        .replace(r#""name":"No Variant""#, r#""name":"Five Again""#);
     client.handle_msg(&init);
     // (The bot asks for the game when it enters the table, and for its state once the server has answered with the setup.)
     assert_eq!(
