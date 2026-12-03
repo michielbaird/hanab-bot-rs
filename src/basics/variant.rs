@@ -6,7 +6,9 @@ use serde_json::Value;
 use super::card::{Identifiable, Identity};
 use super::clue::{ClueKind, ClueLike};
 
-pub const VARIANTS_URL: &str = "https://raw.githubusercontent.com/Hanabi-Live/hanabi-live/main/packages/game/src/json/variants.json";
+/// The catalog of variants. It may be gone any day (hanab.live sends the rules of a game's variant in its setup, which
+/// [`Variant::register_rules`] reads), so a bot that cannot get it goes on.
+pub const VARIANTS_URL: &str = "https://raw.githubusercontent.com/Hanabi-Live/hanabi-live/main/server/engine/data/variants.json";
 pub const COLOURS_URL: &str = "https://raw.githubusercontent.com/Hanabi-Live/hanabi-live/main/packages/game/src/json/suits.json";
 
 /// A set of name fragments; a name matches if it contains any of them.
@@ -251,6 +253,34 @@ impl Variant {
         Ok(())
     }
 
+    /// Registers the variant that a game's setup describes (the `variant` of a `gameInit`: the variant's entry, as
+    /// `variants.json` writes it, and the entries of its suits), so that no catalog is needed.
+    pub fn register_rules(rules: &Value) -> Result<Arc<Variant>, String> {
+        {
+            let mut registry = REGISTRY.write().unwrap();
+            for suit in rules["suits"].as_array().into_iter().flatten() {
+                let name = suit["name"].as_str().ok_or("suit without a name")?;
+                if registry.colours.iter().any(|c| c.name == name) {
+                    continue;
+                }
+                let abbreviation = suit["abbreviation"]
+                    .as_str()
+                    .and_then(|a| a.chars().next())
+                    .map(|c| c.to_ascii_lowercase());
+                registry.colours.push(Suit::new(name, abbreviation));
+            }
+        }
+        let variant = Arc::new(Self::from_json(&rules["variant"])?);
+        let mut registry = REGISTRY.write().unwrap();
+        registry
+            .names_by_id
+            .insert(variant.id, variant.name.clone());
+        registry
+            .variants
+            .insert(variant.name.clone(), variant.clone());
+        Ok(variant)
+    }
+
     /// The name of the variant with this number in `variants.json`, if there is one.
     pub fn name_by_id(id: u32) -> Option<String> {
         REGISTRY.read().unwrap().names_by_id.get(&id).cloned()
@@ -413,6 +443,23 @@ mod tests {
             &["Red", "Yellow", "Green", "Blue", "Purple"],
             &['r', 'y', 'g', 'b', 'p'],
         )
+    }
+
+    #[test]
+    fn takes_the_variant_of_a_games_setup() {
+        let rules = serde_json::json!({
+            "variant": {"id": 99, "recipe": "r-y", "name": "Two Test Suits", "suits": ["Red", "Yellow"]},
+            "suits": [
+                {"name": "Red", "id": "r", "pip": "r", "abbreviation": "R"},
+                {"name": "Yellow", "id": "y", "pip": "y", "abbreviation": "Y"}
+            ],
+            "colors": []
+        });
+        let variant = Variant::register_rules(&rules).unwrap();
+        assert_eq!(variant.short_forms, ['r', 'y']);
+        assert_eq!(Variant::get("Two Test Suits").unwrap().id, 99);
+        assert_eq!(Variant::name_by_id(99).as_deref(), Some("Two Test Suits"));
+        assert!(Variant::register_rules(&serde_json::json!({})).is_err());
     }
 
     #[test]
