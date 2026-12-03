@@ -402,6 +402,8 @@ pub struct GameInit {
     pub our_player_index: Option<usize>,
     pub seed: Option<String>,
     pub options: TableOptions,
+    /// The rules of the game's variant, as the server sends them (`Variant::register_rules` reads them).
+    pub rules: Value,
 }
 
 /// One author's notes on every card.
@@ -563,6 +565,7 @@ fn game_init(table: usize, init: &hanabi_protocol::GameInit) -> GameInit {
         our_player_index: init.mode.our_player_index().map(PlayerIndex::index),
         seed: init.seed.as_ref().map(|seed| seed.as_str().to_string()),
         options: options(&init.options, &init.variant.variant.name),
+        rules: serde_json::to_value(&init.variant).unwrap_or_default(),
     }
 }
 

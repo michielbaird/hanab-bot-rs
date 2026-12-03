@@ -439,7 +439,13 @@ fn main() -> Result<(), String> {
     }
 
     // The variant and suit definitions are loaded once and shared by every bot in the process.
-    Variant::init(&fetch(VARIANTS_URL)?, &fetch(COLOURS_URL)?)?;
+    // (The catalog is optional: hanab.live sends the rules of each game's variant in its setup, and deletes its catalog.)
+    match fetch(VARIANTS_URL)
+        .and_then(|v| Variant::init(&v, &fetch(COLOURS_URL).unwrap_or_else(|_| "[]".to_string())))
+    {
+        Ok(()) => {}
+        Err(e) => eprintln!("No catalog of variants ({e}); a game's variant comes from its setup."),
+    }
 
     let consoles: Vec<(usize, String, ConsoleSink)> = specs
         .iter()

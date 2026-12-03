@@ -18,6 +18,7 @@ use hanabi_protocol::ClientRequest;
 
 use crate::basics::action::Action;
 use crate::basics::game::Note;
+use crate::basics::variant::Variant;
 use crate::basics::{Game, PerformAction, State};
 use crate::feedback::{
     Context as FeedbackContext, FeedbackError, FeedbackStore, IntroTracker, MAX_LENGTH,
@@ -844,7 +845,11 @@ impl BotClient {
     }
 
     fn handle_init(&mut self, msg: GameInit) -> Result<(), String> {
-        let variant = msg.options.variant()?;
+        // (The variant is built from the rules in the setup; the catalog is only the fallback, for a setup without them.)
+        let variant = match Variant::register_rules(&msg.rules) {
+            Ok(variant) => variant,
+            Err(_) => msg.options.variant()?,
+        };
         let players = msg.player_names.clone();
         let mut options = msg.options;
         options.num_players = players.len();
