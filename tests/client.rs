@@ -58,7 +58,7 @@ fn game_init(table_id: usize, players: &[&str], seed: &str) -> String {
         "gameInit {}",
         json!({"tableId": table_id, "playerNames": players,
             "mode": {"type": "playing", "ourPlayerIndex": 0}, "customDeal": false, "variant": {"variant": {"id": 0, "recipe": "r", "name": "No Variant", "suits": ["Red"]}, "suits": [{"name": "Red", "id": "red", "pip": "red"}], "colors": [{"name": "Red", "fill": "#ff0000"}]}, "seed": seed,
-            "startedAt": WHEN, "options": {"variantId": 0}})
+            "startedAt": WHEN, "options": {"variant": "r"}})
     )
 }
 
@@ -87,7 +87,7 @@ fn game_notes(table_id: usize, name: &str) -> String {
 
 fn table_json(table_id: usize, players: &[&str], phase: Value, options: Value) -> Value {
     json!({"tableId": table_id, "owner": {"userId": 9, "username": "owner"}, "passwordProtected": false,
-        "settings": {"name": "t", "maxPlayers": 5, "options": options}, "playerNames": players,
+        "variantName": "No Variant", "settings": {"name": "t", "maxPlayers": 5, "options": options}, "playerNames": players,
         "progress": 0, "phase": phase, "spectators": []})
 }
 
@@ -1123,7 +1123,7 @@ fn it_warns_about_table_options_in_chat_without_a_recipient() {
         3,
         &["alice", "bot"],
         json!({"type": "pregame"}),
-        json!({"variantId": 0, "emptyClues": true}),
+        json!({"variant": "r", "emptyClues": true}),
     );
     client.handle_msg(&format!("table {table}"));
 
@@ -1240,9 +1240,9 @@ fn it_finds_a_variant_by_its_number() {
     let mut client = BotClient::new(config, tx);
     client.handle_msg(&welcome("bot"));
 
-    // (The options name the variant by `variantId`.)
+    // (The variant is named by its name, which the table and the game's setup carry.)
     let options = TableOptions {
-        variant_id: Some(7),
+        variant_name: "Five Again".to_string(),
         ..TableOptions::default()
     };
     assert_eq!(options.variant().unwrap().name, "Five Again");
@@ -1253,7 +1253,7 @@ fn it_finds_a_variant_by_its_number() {
     );
 
     // A game of that variant starts.
-    let init = game_init(7, &["bot", "human"], "x").replace(r#""variantId":0"#, r#""variantId":7"#);
+    let init = game_init(7, &["bot", "human"], "x").replace(r#""name":"No Variant""#, r#""name":"Five Again""#);
     client.handle_msg(&init);
     // (The bot asks for the game when it enters the table, and for its state once the server has answered with the setup.)
     assert_eq!(
@@ -1361,7 +1361,7 @@ fn it_numbers_its_requests_and_reads_the_setup_from_the_reply() {
     client.handle_frame(&json!({"reply": id + 100, "data": {}}).to_string());
     assert!(drain(&mut rx).is_empty(), "a reply to another request");
     let setup = json!({"playerNames": ["bot", "human"], "mode": {"type": "playing", "ourPlayerIndex": 0},
-        "customDeal": false, "variant": {"variant": {"id": 0, "recipe": "r", "name": "No Variant", "suits": ["Red"]}, "suits": [{"name": "Red", "id": "red", "pip": "red"}], "colors": [{"name": "Red", "fill": "#ff0000"}]}, "seed": "x", "startedAt": WHEN, "options": {"variantId": 0}});
+        "customDeal": false, "variant": {"variant": {"id": 0, "recipe": "r", "name": "No Variant", "suits": ["Red"]}, "suits": [{"name": "Red", "id": "red", "pip": "red"}], "colors": [{"name": "Red", "fill": "#ff0000"}]}, "seed": "x", "startedAt": WHEN, "options": {"variant": "r"}});
     client.handle_frame(&json!({"reply": id, "data": setup}).to_string());
     let outs = drain(&mut rx);
     match &outs[..] {
@@ -1414,7 +1414,7 @@ fn it_ignores_the_setup_of_a_game_at_a_table_it_has_left() {
     // It left before the server answered.
     client.handle_msg(r#"tableLeft {"tableId": 7}"#);
     let setup = json!({"playerNames": ["bot", "human"], "mode": {"type": "playing", "ourPlayerIndex": 0},
-        "customDeal": false, "variant": {"variant": {"id": 0, "recipe": "r", "name": "No Variant", "suits": ["Red"]}, "suits": [{"name": "Red", "id": "red", "pip": "red"}], "colors": [{"name": "Red", "fill": "#ff0000"}]}, "seed": "x", "startedAt": WHEN, "options": {"variantId": 0}});
+        "customDeal": false, "variant": {"variant": {"id": 0, "recipe": "r", "name": "No Variant", "suits": ["Red"]}, "suits": [{"name": "Red", "id": "red", "pip": "red"}], "colors": [{"name": "Red", "fill": "#ff0000"}]}, "seed": "x", "startedAt": WHEN, "options": {"variant": "r"}});
     client.handle_frame(&json!({"reply": id, "data": setup}).to_string());
     assert!(drain(&mut rx).is_empty());
     assert_eq!(client.table(), None);
@@ -1433,7 +1433,7 @@ fn join_game(client: &mut BotClient, table: usize, players: &[&str], bot_seat: u
         .pending_game_init(table)
         .expect("the bot asked for the game");
     let setup = json!({"playerNames": players, "mode": {"type": "playing", "ourPlayerIndex": bot_seat},
-        "customDeal": false, "variant": {"variant": {"id": 0, "recipe": "r", "name": "No Variant", "suits": ["Red"]}, "suits": [{"name": "Red", "id": "red", "pip": "red"}], "colors": [{"name": "Red", "fill": "#ff0000"}]}, "seed": "x", "startedAt": WHEN, "options": {"variantId": 0}});
+        "customDeal": false, "variant": {"variant": {"id": 0, "recipe": "r", "name": "No Variant", "suits": ["Red"]}, "suits": [{"name": "Red", "id": "red", "pip": "red"}], "colors": [{"name": "Red", "fill": "#ff0000"}]}, "seed": "x", "startedAt": WHEN, "options": {"variant": "r"}});
     client.handle_frame(&json!({"reply": request, "data": setup}).to_string());
     client.handle_msg(&game_notes(table, "bot"));
 }

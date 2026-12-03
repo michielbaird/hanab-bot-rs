@@ -514,9 +514,10 @@ fn chat(message: &hanabi_protocol::ChatMessage, table_id: Option<TableId>) -> Ch
     }
 }
 
-fn options(options: &GameOptions) -> TableOptions {
+/// The options of a table or a game, whose variant has this name (the options only have its recipe, since 2 December).
+fn options(options: &GameOptions, variant_name: &str) -> TableOptions {
     TableOptions {
-        variant_id: Some(options.variant_id.get()),
+        variant_name: variant_name.to_string(),
         deck_plays: options.deck_plays,
         empty_clues: options.empty_clues,
         one_extra_card: options.one_extra_card,
@@ -530,7 +531,7 @@ fn table(table: &hanabi_protocol::Table) -> Table {
         table_id: table.table_id.get() as i64,
         settings: TableSettings {
             name: table.settings.name.clone(),
-            options: options(&table.settings.options),
+            options: options(&table.settings.options, &table.variant_name),
         },
         password_protected: table.password_protected,
         player_names: table.player_names.iter().map(ToString::to_string).collect(),
@@ -561,7 +562,7 @@ fn game_init(table: usize, init: &hanabi_protocol::GameInit) -> GameInit {
         player_names: init.player_names.iter().map(ToString::to_string).collect(),
         our_player_index: init.mode.our_player_index().map(PlayerIndex::index),
         seed: init.seed.as_ref().map(|seed| seed.as_str().to_string()),
-        options: options(&init.options),
+        options: options(&init.options, &init.variant.variant.name),
     }
 }
 
@@ -1080,7 +1081,8 @@ mod tests {
         json!({"tableId": 3, "owner": {"userId": 7, "username": "Alice"}, "passwordProtected": false,
             "playerNames": ["Alice"], "progress": 0, "phase": phase,
             "spectators": [{"userId": 9, "username": "Carol", "shadowingPlayerIndex": 1}, {"userId": 10, "username": "Dan"}],
-            "settings": {"name": "Alice's game", "maxPlayers": 5, "options": {"variantId": 7, "emptyClues": true}}})
+            "variantName": "Five Again",
+            "settings": {"name": "Alice's game", "maxPlayers": 5, "options": {"variant": "r", "emptyClues": true}}})
     }
 
     #[test]
@@ -1091,7 +1093,7 @@ mod tests {
         };
         assert_eq!(table.table_id, 3);
         assert!(table.is_pregame() && !table.is_playing() && !table.is_shared_replay());
-        assert_eq!(table.settings.options.variant_id, Some(7));
+        assert_eq!(table.settings.options.variant_name, "Five Again");
         assert!(table.settings.options.empty_clues && !table.settings.options.deck_plays);
         assert_eq!(
             table
@@ -1232,7 +1234,7 @@ mod tests {
                 7,
                 &json!({"playerNames": ["bot", "human"], "mode": mode, "customDeal": false, "variant": {"variant": {"id": 0, "recipe": "r", "name": "No Variant", "suits": ["Red"]}, "suits": [{"name": "Red", "id": "red", "pip": "red"}], "colors": [{"name": "Red", "fill": "#ff0000"}]},
                     "seed": "p2v0s1", "startedAt": "2026-01-01T12:00:00.000Z",
-                    "options": {"variantId": 7, "deckPlays": true}}),
+                    "options": {"variant": "r", "deckPlays": true}}),
             )
             .unwrap()
         };
@@ -1241,7 +1243,7 @@ mod tests {
         assert_eq!(playing.player_names, ["bot", "human"]);
         assert_eq!(playing.our_player_index, Some(1));
         assert_eq!(playing.seed.as_deref(), Some("p2v0s1"));
-        assert_eq!(playing.options.variant_id, Some(7));
+        assert_eq!(playing.options.variant_name, "No Variant");
         assert!(playing.options.deck_plays);
         assert_eq!(init(json!({"type": "spectating"})).our_player_index, None);
 
@@ -1464,7 +1466,7 @@ mod tests {
             game_init_reply(
                 7,
                 &json!({"playerNames": ["bot", "human"], "mode": {"type": "spectating", "x": 1},
-                    "customDeal": false, "variant": {"variant": {"id": 0, "recipe": "r", "name": "No Variant", "suits": ["Red"]}, "suits": [{"name": "Red", "id": "red", "pip": "red"}], "colors": [{"name": "Red", "fill": "#ff0000"}]}, "startedAt": "2026-01-01T12:00:00.000Z", "options": {"variantId": 0},
+                    "customDeal": false, "variant": {"variant": {"id": 0, "recipe": "r", "name": "No Variant", "suits": ["Red"]}, "suits": [{"name": "Red", "id": "red", "pip": "red"}], "colors": [{"name": "Red", "fill": "#ff0000"}]}, "startedAt": "2026-01-01T12:00:00.000Z", "options": {"variant": "r"},
                     "rated": true})
             )
             .is_ok()
