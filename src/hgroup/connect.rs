@@ -760,6 +760,14 @@ impl UnknownConnecting<'_> {
                 FinesseKind::Hidden
             };
 
+            // A layered finesse (a card that is not the one needed, in front of it) is an intermediate finesse: below that level a
+            // card that turned out to be another one is not read as hiding the one that the clue needs.
+            if matches!(f_kind, FinesseKind::Hidden)
+                && game.level() < super::level::INTERMEDIATE_FINESSES
+            {
+                return None;
+            }
+
             Some(Connection::Finesse {
                 reacting,
                 order: f,
