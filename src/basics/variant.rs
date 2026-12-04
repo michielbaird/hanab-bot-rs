@@ -94,6 +94,8 @@ pub struct VariantFlags {
     pub brown_s: bool,
     pub deceptive_s: bool,
     pub scarce_1s: bool,
+    /// The ranks that have one more copy in each suit: bit `rank` is set for each (so bit 1 is the ones).
+    pub abundant_ranks: u8,
 }
 
 #[derive(Clone, Debug)]
@@ -121,6 +123,8 @@ pub struct Variant {
     pub brown_s: bool,
     pub deceptive_s: bool,
     pub scarce_1s: bool,
+    /// The ranks that have one more copy in each suit: bit `rank` is set for each.
+    pub abundant_ranks: u8,
 }
 
 #[derive(Default)]
@@ -146,12 +150,13 @@ impl Variant {
     }
 
     pub fn card_count(&self, id: Identity) -> usize {
+        let extra = usize::from(self.abundant_ranks & (1 << id.rank) != 0);
         if self.suits[id.suit_index].suit_type.dark || self.critical_rank == Some(id.rank) {
-            1
+            1 + extra
         } else if id.rank == 1 && self.scarce_1s {
-            2
+            2 + extra
         } else {
-            [3, 2, 2, 2, 1][id.rank - 1]
+            [3, 2, 2, 2, 1][id.rank - 1] + extra
         }
     }
 
@@ -308,21 +313,48 @@ impl Variant {
             .map(|s| s.as_str().ok_or("suit name is not a string"))
             .collect::<Result<_, _>>()?;
 
+        // The rules as the server describes them: `specialRanks` (each rank with how clues touch it), `criticalRanks` and
+        // `abundantRanks`. (Before 3 December the entry had `specialRank` with `specialRank...` flags, and `criticalRank`;
+        // those are read too.) The bot follows one special rank and one critical rank: with several, the first.
+        let ranks = |key: &str| -> Vec<usize> {
+            json[key]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|n| n.as_u64().map(|n| n as usize))
+                .collect()
+        };
+        let special = json["specialRanks"].as_array().and_then(|a| a.first());
+        let special_flag = |new: &str, old: &str| match special {
+            Some(s) => s[new].as_bool().unwrap_or(false),
+            None => flag(old),
+        };
+
         Self::build(
             json["id"].as_u64().ok_or("variant without an id")? as u32,
             json["name"].as_str().ok_or("variant without a name")?,
             &suit_names,
             None,
             VariantFlags {
-                critical_rank: rank("criticalRank"),
+                critical_rank: ranks("criticalRanks")
+                    .first()
+                    .copied()
+                    .or_else(|| rank("criticalRank")),
                 clue_starved: flag("clueStarved"),
-                special_rank: rank("specialRank"),
-                rainbow_s: flag("specialRankAllClueColors"),
-                white_s: flag("specialRankNoClueColors"),
-                pink_s: flag("specialRankAllClueRanks"),
-                brown_s: flag("specialRankNoClueRanks"),
-                deceptive_s: flag("specialRankDeceptive"),
+                special_rank: special
+                    .and_then(|s| s["rank"].as_u64())
+                    .map(|n| n as usize)
+                    .or_else(|| rank("specialRank")),
+                rainbow_s: special_flag("allClueColors", "specialRankAllClueColors"),
+                white_s: special_flag("noClueColors", "specialRankNoClueColors"),
+                pink_s: special_flag("allClueRanks", "specialRankAllClueRanks"),
+                brown_s: special_flag("noClueRanks", "specialRankNoClueRanks"),
+                deceptive_s: special_flag("deceptive", "specialRankDeceptive"),
                 scarce_1s: flag("scarceOnes"),
+                abundant_ranks: ranks("abundantRanks")
+                    .into_iter()
+                    .filter(|&r| (1..=5).contains(&r))
+                    .fold(0, |bits, r| bits | (1 << r)),
             },
         )
     }
@@ -418,6 +450,7 @@ impl Variant {
             brown_s: flags.brown_s,
             deceptive_s: flags.deceptive_s,
             scarce_1s: flags.scarce_1s,
+            abundant_ranks: flags.abundant_ranks,
             suits,
             short_forms,
             colourable_suits,
@@ -460,6 +493,41 @@ mod tests {
         assert_eq!(Variant::get("Two Test Suits").unwrap().id, 99);
         assert_eq!(Variant::name_by_id(99).as_deref(), Some("Two Test Suits"));
         assert!(Variant::register_rules(&serde_json::json!({})).is_err());
+    }
+
+    #[test]
+    fn reads_the_ranks_of_a_variant_as_the_server_sends_them() {
+        let entry = |extra: serde_json::Value| {
+            let mut v = serde_json::json!({"id": 98, "recipe": "r-y", "name": "Ranks", "suits": ["Red", "Yellow"]});
+            v.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            Variant::from_json(&v).unwrap()
+        };
+        // The new shape: a special rank with how clues touch it, critical and abundant ranks.
+        let v = entry(serde_json::json!({
+            "specialRanks": [{"rank": 1, "allClueColors": true}],
+            "criticalRanks": [4], "abundantRanks": [5]
+        }));
+        assert_eq!(
+            (v.special_rank, v.rainbow_s, v.white_s),
+            (Some(1), true, false)
+        );
+        assert_eq!(v.critical_rank, Some(4));
+        assert_eq!(v.card_count(Identity::new(0, 4)), 1);
+        assert_eq!(v.card_count(Identity::new(0, 5)), 2);
+        assert_eq!(v.card_count(Identity::new(0, 3)), 2);
+        let v = entry(serde_json::json!({"specialRanks": [{"rank": 5, "deceptive": true}]}));
+        assert_eq!((v.special_rank, v.deceptive_s), (Some(5), true));
+        // The old shape.
+        let v = entry(
+            serde_json::json!({"specialRank": 5, "specialRankNoClueRanks": true, "criticalRank": 3}),
+        );
+        assert_eq!(
+            (v.special_rank, v.brown_s, v.critical_rank),
+            (Some(5), true, Some(3))
+        );
+        assert_eq!(v.card_count(Identity::new(1, 5)), 1);
     }
 
     #[test]
