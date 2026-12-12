@@ -1,7 +1,8 @@
 name: Protocol drift
 
 # The bot speaks the protocol of hanab.live's server, which changes: when upstream changes server/protocol, this opens an issue
-# (one at a time) with what changed and whether the bot still builds with it, so that the bots do not go silent unnoticed.
+# (one at a time) with what changed and whether the bot still builds with it, so that the bots do not go silent unnoticed. When the
+# pin has caught up with upstream, the next run closes it.
 on:
   schedule:
     - cron: "17 */6 * * *"
@@ -46,3 +47,12 @@ jobs:
             gh issue edit "$number" --title "$title" --body-file drift.md
             gh issue comment "$number" --body "Upstream moved on to \`${UPSTREAM::7}\`; the report above is updated."
           fi
+      - name: Close the issue when the pin is up to date
+        if: github.event_name != 'pull_request' && steps.drift.outputs.changed == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM: ${{ steps.drift.outputs.upstream }}
+        run: |
+          for number in $(gh issue list --label protocol-drift --state open --json number --jq '.[].number'); do
+            gh issue close "$number" --comment "The pinned protocol is upstream's again (\`${UPSTREAM::7}\`): nothing to follow."
+          done
