@@ -314,8 +314,6 @@ pub fn to_action(event: &GameEvent) -> Result<Option<Action>, String> {
             end_condition: end_condition(event.end_condition),
             player_index: event.player_index.map(PlayerIndex::index),
         }),
-        // (Not something the game model follows: how long the players took.)
-        GameEvent::PlayerTimes(_) => return Ok(None),
     }))
 }
 
@@ -516,14 +514,18 @@ fn chat(message: &hanabi_protocol::ChatMessage, table_id: Option<TableId>) -> Ch
     }
 }
 
-/// The options of a table or a game, whose variant has this name (the options only have its recipe, since 2 December).
+/// The options of a table or a game, whose variant has this name. Since 6 December the options have no flags of their own: the
+/// recipe of the variant ends in the ones that apply (`..._emptyclues_deckplays`), and the options only have the recipe.
 fn options(options: &GameOptions, variant_name: &str) -> TableOptions {
+    let recipe = options.variant_recipe.as_str();
+    // (The suits come first, and the modifiers follow after an underscore.)
+    let flag = |name: &str| recipe.split('_').skip(1).any(|part| part == name);
     TableOptions {
         variant_name: variant_name.to_string(),
-        deck_plays: options.deck_plays,
-        empty_clues: options.empty_clues,
-        one_extra_card: options.one_extra_card,
-        one_less_card: options.one_less_card,
+        deck_plays: flag("deckplays"),
+        empty_clues: flag("emptyclues"),
+        one_extra_card: flag("extracard"),
+        one_less_card: flag("lesscard"),
         ..TableOptions::default()
     }
 }
@@ -1085,7 +1087,7 @@ mod tests {
             "playerNames": ["Alice"], "progress": 0, "phase": phase,
             "spectators": [{"userId": 9, "username": "Carol", "shadowingPlayerIndex": 1}, {"userId": 10, "username": "Dan"}],
             "variantName": "Five Again",
-            "settings": {"name": "Alice's game", "maxPlayers": 5, "options": {"variantRecipe": "r", "emptyClues": true}}})
+            "settings": {"name": "Alice's game", "maxPlayers": 5, "options": {"variantRecipe": "r_emptyclues"}}})
     }
 
     #[test]
@@ -1237,7 +1239,7 @@ mod tests {
                 7,
                 &json!({"playerNames": ["bot", "human"], "mode": mode, "customDeal": false, "variant": {"variant": {"id": 0, "recipe": "r", "name": "No Variant", "suits": ["Red"]}, "suits": [{"name": "Red", "id": "red", "pip": "red"}], "colors": [{"name": "Red", "fill": "#ff0000"}]},
                     "seed": "p2v0s1", "startedAt": "2026-01-01T12:00:00.000Z",
-                    "options": {"variantRecipe": "r", "deckPlays": true}}),
+                    "options": {"variantRecipe": "r_deckplays"}}),
             )
             .unwrap()
         };
@@ -1277,20 +1279,12 @@ mod tests {
             ),
             Incoming::GameEvents { table: 7, actions } if matches!(actions[..], [Action::Turn(_)])
         ));
-        assert!(matches!(
-            received(
-                "gameEvent",
-                json!({"tableId": 7, "events": [{"type": "playerTimes", "playerTimesMs": [1, 2], "durationMs": 3}]})
-            ),
-            Incoming::GameEvents { actions, .. } if actions.is_empty()
-        ));
-        // Several events of one action arrive together, in order, and the ones the model does not follow are left out.
+        // Several events of one action arrive together, in order.
         assert!(matches!(
             received(
                 "gameEvent",
                 json!({"tableId": 7, "events": [
                     {"type": "turn", "turn": 3, "currentPlayerIndex": 1},
-                    {"type": "playerTimes", "playerTimesMs": [1, 2], "durationMs": 3},
                     {"type": "turn", "turn": 4, "currentPlayerIndex": 2}]})
             ),
             Incoming::GameEvents { actions, .. } if matches!(actions[..], [Action::Turn(_), Action::Turn(_)])
@@ -1314,6 +1308,12 @@ mod tests {
         // Not followed: nothing to do. Unknown: the same.
         assert!(read("clock", json!({})).unwrap().is_none());
         assert!(read("nope", json!({})).unwrap().is_none());
+        // (The variants of a user's last games arrive after the welcome, since 6 December.)
+        assert!(
+            read("recentVariants", json!({"recipes": ["r-y-g-b-p-bk"]}))
+                .unwrap()
+                .is_none()
+        );
         // Followed, but not what the schema says (a missing field, one of another type).
         assert!(read("tableJoined", json!({})).is_err());
         assert!(read("tableJoined", json!({"tableId": "3", "stage": "pregame"})).is_err());
@@ -1656,11 +1656,6 @@ mod tests {
                     end_condition: 1,
                     player_index: None,
                 })),
-            ),
-            // What the game model does not follow.
-            (
-                json!({"type": "playerTimes", "playerTimesMs": [1000, 2000], "durationMs": 5000}),
-                None,
             ),
         ];
         for (event, expected) in events {

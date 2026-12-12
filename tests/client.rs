@@ -1123,7 +1123,7 @@ fn it_warns_about_table_options_in_chat_without_a_recipient() {
         3,
         &["alice", "bot"],
         json!({"type": "pregame"}),
-        json!({"variantRecipe": "r", "emptyClues": true}),
+        json!({"variantRecipe": "r_emptyclues"}),
     );
     client.handle_msg(&format!("table {table}"));
 
@@ -1155,7 +1155,7 @@ fn it_ignores_tables_after_the_start_and_reads_the_table_list() {
         3,
         &["bot"],
         json!({"type": "playing", "progress": 40}),
-        json!({"oneLessCard": true}),
+        json!({"variantRecipe": "r_lesscard"}),
     );
     client.handle_msg(&format!("table {unsupported}"));
     assert!(chats(&drain(&mut rx)).is_empty());
@@ -1190,7 +1190,7 @@ fn it_forgets_a_table_that_is_removed() {
         3,
         &["alice"],
         json!({"type": "pregame"}),
-        json!({"emptyClues": true}),
+        json!({"variantRecipe": "r_emptyclues"}),
     );
     client.handle_msg(&format!("table {}", table));
     client.handle_msg(r#"tableRemoved {"tableId": 3}"#);
@@ -2016,7 +2016,7 @@ fn it_reads_the_phase_of_a_table() {
         &mut client,
         &["alice"],
         json!({"type": "pregame"}),
-        json!({"emptyClues": true}),
+        json!({"variantRecipe": "r_emptyclues"}),
     );
     assert_eq!(chats(&drain(&mut rx)).len(), 1);
 
