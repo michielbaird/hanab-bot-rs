@@ -38,7 +38,9 @@ use interpret_dc::{
 };
 use stalling::stall_severity;
 use state_eval::eval_action_impl;
-use update_wcs::{check_reveal_layer, refresh_wcs, refresh_wcs_changed, revert};
+use update_wcs::{
+    check_reveal_layer, doubt_clues_after_bomb, refresh_wcs, refresh_wcs_changed, revert,
+};
 
 /// Convention levels (the level at which each feature is introduced).
 pub mod level {
@@ -1563,6 +1565,9 @@ impl Convention for HGroup {
             true,
             None,
         );
+        if failed {
+            refreshed = doubt_clues_after_bomb(&refreshed, player_index, order);
+        }
         refreshed.reset_important(player_index);
 
         let ctx = DiscardContext {

@@ -2,8 +2,8 @@
 //! yellow to michiel-bot-1, touching y4 and y3, with the y2 in his own hand. Each bot in turn then plays a clued card as the y2
 //! that the clue promised, and bombs: bot-2 (turn 15, b2), bot-3 (turn 16, p2) and bot-1 (turn 17, y3).
 //!
-//! The first play follows from the clue. What this checks is the rest: once a play that the clue promised has bombed, the
-//! bots after it should not go on trusting the same promise.
+//! The first play follows from the clue. What this checks is the rest: once a bomb has followed a play clue, the players
+//! after it, who have not moved yet, do not go on trusting the clue's promise (`doubt_clues_after_bomb`).
 
 use hanab_bot::basics::{Game, PerformAction};
 use hanab_bot::logger::{self, LogLevel};
@@ -40,7 +40,6 @@ fn bot_2_plays_the_clued_2_as_the_promised_y2() {
 
 /// After bot-2's play bombed, bot-3 should not play its own clued 2 (order 0, p2) as the y2 that the clue promised.
 #[test]
-#[ignore = "#117: the bots go on trusting the clue after a play it promised has bombed"]
 fn bot_3_does_not_play_a_clued_2_after_the_promised_play_bombed() {
     let action = game_before(16, BOT_3).take_action();
     assert!(
@@ -51,7 +50,6 @@ fn bot_3_does_not_play_a_clued_2_after_the_promised_play_bombed() {
 
 /// And bot-1 should not then play the y3 (order 7) it takes for the y2.
 #[test]
-#[ignore = "#117: the bots go on trusting the clue after a play it promised has bombed"]
 fn bot_1_does_not_play_the_yellow_clued_card_after_two_bombs() {
     let action = game_before(17, BOT_1).take_action();
     assert!(!plays(action, 7), "bot-1 played the y3 again: {action:?}");

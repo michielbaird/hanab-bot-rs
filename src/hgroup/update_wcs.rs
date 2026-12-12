@@ -95,6 +95,76 @@ fn unplayable_alt<'a>(
     })
 }
 
+/// After a bomb, a play clue that was given earlier in the same round, and whose receiver has not moved yet, is in doubt: the player
+/// who bombed had a clue to read as much as the others, and a bomb is the sign that it was read wrongly (or given wrongly). The
+/// players after them do not go on trusting its promise: the clue's cards and the cards that it made connections of lose
+/// what the clue made them playable by, and its waiting connections are dropped (#117: three bombs in a row, one clue).
+pub fn doubt_clues_after_bomb(game: &Game, bomber: usize, bombed: usize) -> Game {
+    let n = game.state.num_players;
+    let list = &game.state.action_list;
+    let mut result = game.clone();
+
+    let Some(j) = list.iter().rposition(|actions| {
+        actions
+            .iter()
+            .any(|a| matches!(a, Action::Discard(d) if d.order == bombed))
+    }) else {
+        return result;
+    };
+
+    // The clue given `e` turns before the bomb, which is the first turn of the bomber after it.
+    for e in 1..n {
+        let Some(i) = j.checked_sub(e) else { break };
+        let Some(clue) = list[i].iter().find_map(|a| match a {
+            Action::Clue(c) => Some(c),
+            _ => None,
+        }) else {
+            continue;
+        };
+
+        let dist = |p: usize| (p + n - clue.giver) % n;
+        if clue.giver == bomber || dist(bomber) != e || dist(clue.target) <= e {
+            continue;
+        }
+
+        let moves_before = list[..i]
+            .iter()
+            .filter(|actions| actions.iter().any(Action::is_player_action))
+            .count();
+        if game.move_history.get(moves_before) != Some(&Interp::Clue(ClueInterp::Play)) {
+            continue;
+        }
+
+        log_highlight!(
+            crate::logger::CYAN,
+            "{} bombed after {}'s clue to {}, which is in doubt now",
+            game.state.names[bomber],
+            game.state.names[clue.giver],
+            game.state.names[clue.target]
+        );
+
+        let mut orders = clue.list.clone();
+        for wc in game
+            .waiting()
+            .iter()
+            .filter(|wc| clue.list.contains(&wc.focus))
+        {
+            orders.extend(wc.connections.iter().map(Connection::order));
+        }
+        result
+            .hg_mut()
+            .waiting
+            .retain(|wc| !clue.list.contains(&wc.focus));
+
+        for order in orders {
+            if result.state.hands.iter().any(|hand| hand.contains(&order)) {
+                result = revert(&result, order, &[], true);
+            }
+        }
+    }
+    result
+}
+
 pub fn revert(g: &Game, order: usize, ids: &[Identity], force_reset: bool) -> Game {
     let id_set: IdentitySet = ids.iter().copied().collect();
     let new_inferred = g.common.thoughts[order].inferred.difference(id_set);
