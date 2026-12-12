@@ -21,6 +21,8 @@ pub struct HistoryRow {
     pub num_players: usize,
     pub score: usize,
     pub variant_id: u64,
+    /// The name of the variant, which the rows have since the recipe replaced the variant's ID (December 2026).
+    pub variant_name: Option<String>,
     pub users: Vec<String>,
     /// `YYYY-MM-DD HH:MM:SS` (UTC).
     pub datetime: String,
@@ -28,8 +30,9 @@ pub struct HistoryRow {
 }
 
 impl HistoryRow {
-    /// Reads a row of the history API: `{gameId, score, variantId, playerNames, finishedAt, seed}` (before November
-    /// 2026: `{id, num_players, score, variant, users, datetime, seed}`).
+    /// Reads a row of the history API: `{gameId, score, options: {variantRecipe, ...}, variantName, playerNames, finishedAt, seed, ...}`
+    /// (in November 2026 `variantId` instead of the options' recipe and the name; before that `{id, num_players, score, variant,
+    /// users, datetime, seed}`).
     pub fn parse(row: &Value) -> Option<Self> {
         let users: Vec<String> = match row["playerNames"].as_array() {
             Some(names) => names
@@ -55,6 +58,7 @@ impl HistoryRow {
                 .as_u64()
                 .or_else(|| row["variant"].as_u64())
                 .unwrap_or_default(),
+            variant_name: row["variantName"].as_str().map(String::from),
             users,
             datetime: normalize_datetime(datetime),
             seed: row["seed"].as_str().unwrap_or_default().to_string(),
@@ -91,8 +95,11 @@ pub fn fetch_history(
     let mut rows = Vec::new();
 
     for page in 0.. {
-        let url =
-            format!("https://{host}/api/v1/history/{user}?size={PAGE}&page={page}&col%5Bid%5D=1");
+        // (Since December 2026 the API pages by `offset` and `limit`, and sorts by `gameId`; before, `size` and `page`.)
+        let url = format!(
+            "https://{host}/api/v1/history/{user}?limit={PAGE}&offset={}&sort=gameId&order=desc",
+            page * PAGE
+        );
         let json: Value =
             serde_json::from_str(&fetch_text(&url)?).map_err(|e| format!("{url}: {e}"))?;
         // (`games`; before November 2026 `rows`.)
@@ -268,10 +275,10 @@ fn analyze_into(
 
     // The export doesn't say which variant was played.
     data.options.variant_id = None;
-    data.options.variant_name = options
-        .variant_names
-        .get(&row.variant_id)
-        .cloned()
+    data.options.variant_name = row
+        .variant_name
+        .clone()
+        .or_else(|| options.variant_names.get(&row.variant_id).cloned())
         .unwrap_or_else(|| "No Variant".to_string());
     report.variant = data.options.variant_name.clone();
     report.players = data.players.clone();
@@ -622,6 +629,25 @@ mod tests {
         assert_eq!(row.num_players, 3);
         assert_eq!(row.users, ["michiel-test", "MichielBaird", "potato_bot_1"]);
         assert_eq!(row.datetime, "2026-11-11 02:09:00");
+    }
+
+    #[test]
+    fn parses_history_rows_with_a_recipe_and_a_name() {
+        // A row of 12 December 2026.
+        let row = HistoryRow::parse(&json!({
+            "gameId": 2088081,
+            "options": {"variantRecipe": "r-y-g-b-p", "timeControl": null},
+            "variantName": "No Variant", "maxScore": 25, "seed": "p3v0s2", "score": 22,
+            "numTurns": 58, "endCondition": "normal",
+            "startedAt": "2026-12-03T20:38:49.935Z", "finishedAt": "2026-12-03T21:05:31.810Z",
+            "playerNames": ["michiel-bot-1", "gabrieldm12", "michiel-bot-2"], "tags": []
+        }))
+        .unwrap();
+        assert_eq!(row.id, 2088081);
+        assert_eq!(row.variant_name.as_deref(), Some("No Variant"));
+        assert_eq!(row.score, 22);
+        assert_eq!(row.users.len(), 3);
+        assert_eq!(row.datetime, "2026-12-03 21:05:31");
     }
 
     #[test]

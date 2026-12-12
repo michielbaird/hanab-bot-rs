@@ -258,6 +258,35 @@ impl Variant {
         Ok(())
     }
 
+    /// Registers No Variant and 6 Suits unless the registry has them (from [`Variant::init`]), so that a game of either can be
+    /// rebuilt where there is no catalog (it is gone from hanab.live, which sends the rules of a game's variant in its setup).
+    pub fn register_builtin() {
+        let mut registry = REGISTRY.write().unwrap();
+        for variant in [
+            Self::with_shorts(
+                0,
+                "No Variant",
+                &["Red", "Yellow", "Green", "Blue", "Purple"],
+                &['r', 'y', 'g', 'b', 'p'],
+            ),
+            Self::with_shorts(
+                1,
+                "6 Suits",
+                &["Red", "Yellow", "Green", "Blue", "Purple", "Teal"],
+                &['r', 'y', 'g', 'b', 'p', 't'],
+            ),
+        ] {
+            registry
+                .names_by_id
+                .entry(variant.id)
+                .or_insert_with(|| variant.name.clone());
+            registry
+                .variants
+                .entry(variant.name.clone())
+                .or_insert_with(|| Arc::new(variant));
+        }
+    }
+
     /// Registers the variant that a game's setup describes (the `variant` of a `gameInit`: the variant's entry, as
     /// `variants.json` writes it, and the entries of its suits), so that no catalog is needed.
     pub fn register_rules(rules: &Value) -> Result<Arc<Variant>, String> {
@@ -493,6 +522,14 @@ mod tests {
         assert_eq!(Variant::get("Two Test Suits").unwrap().id, 99);
         assert_eq!(Variant::name_by_id(99).as_deref(), Some("Two Test Suits"));
         assert!(Variant::register_rules(&serde_json::json!({})).is_err());
+    }
+
+    #[test]
+    fn has_no_variant_and_6_suits_without_a_catalog() {
+        Variant::register_builtin();
+        assert_eq!(Variant::get("No Variant").unwrap().suits.len(), 5);
+        assert_eq!(Variant::get("6 Suits").unwrap().short_forms.len(), 6);
+        assert_eq!(Variant::name_by_id(1).as_deref(), Some("6 Suits"));
     }
 
     #[test]
