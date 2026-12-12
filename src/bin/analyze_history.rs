@@ -63,8 +63,17 @@ fn main() -> Result<(), String> {
         Some(path) => std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}")),
         None => fetch_text(url),
     };
-    let variants_json = read_or_fetch("variants", VARIANTS_URL)?;
-    Variant::init(&variants_json, &read_or_fetch("colours", COLOURS_URL)?)?;
+    // (hanab.live deleted its catalog of variants, and names the variant of each game in its history instead: without a
+    // catalog, the variants that can be rebuilt are No Variant and 6 Suits, and the others are reported as errors.)
+    let optional = |arg: &str, url: &str| {
+        read_or_fetch(arg, url).unwrap_or_else(|e| {
+            eprintln!("No {arg} ({e}); only No Variant and 6 Suits can be rebuilt.");
+            "[]".to_string()
+        })
+    };
+    let variants_json = optional("variants", VARIANTS_URL);
+    Variant::init(&variants_json, &optional("colours", COLOURS_URL))?;
+    Variant::register_builtin();
 
     // The games: every user's history, without duplicates (bots often play together).
     let mut rows: Vec<HistoryRow> = Vec::new();

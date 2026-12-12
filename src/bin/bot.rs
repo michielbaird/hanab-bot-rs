@@ -446,6 +446,8 @@ fn main() -> Result<(), String> {
         Ok(()) => {}
         Err(e) => eprintln!("No catalog of variants ({e}); a game's variant comes from its setup."),
     }
+    // (A game of No Variant or 6 Suits can always be rebuilt, for `!analyze`.)
+    Variant::register_builtin();
 
     let consoles: Vec<(usize, String, ConsoleSink)> = specs
         .iter()
