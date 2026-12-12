@@ -375,7 +375,7 @@ dependencies = [
 
 [[package]]
 name = "hanab-bot-rs"
-version = "1.6.11"
+version = "1.6.12"
 dependencies = [
  "futures-util",
  "hanabi-protocol",
