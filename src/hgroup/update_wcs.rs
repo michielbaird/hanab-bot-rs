@@ -640,7 +640,18 @@ pub fn update_wc(
             .possible
             .contains(wc.inference);
 
-    if !prev.state.hands[reacting].contains(&wc.curr_conn().order()) {
+    // The card that the clue was about was discarded or bombed (a bomb took the r2 of a clue that asked for an r1 first): there is
+    // nothing left for the connections to connect to, and the cards they would have had played are not promised to anyone.
+    let focus_lost = matches!(action, Action::Discard(d) if d.order == wc.focus);
+
+    if focus_lost {
+        log_warn!(
+            "focus {} of the connection to {} was discarded, removing",
+            wc.focus,
+            state.log_id(wc.inference)
+        );
+        UpdateResult::Remove
+    } else if !prev.state.hands[reacting].contains(&wc.curr_conn().order()) {
         // Extra wc that wasn't removed
         log_warn!(
             "removing extra wc {} ({}) {:?} {}",
