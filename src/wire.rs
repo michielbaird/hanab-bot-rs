@@ -1314,6 +1314,16 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+        // (What `/findvariant` offers to the player who sent it, since 12 December.)
+        assert!(
+            read(
+                "variantChoices",
+                json!({"tableId": 3, "kind": "curated", "numPlayers": 3, "selects": true,
+                    "variants": [{"name": "No Variant", "recipe": "r-y-g-b-p"}]})
+            )
+            .unwrap()
+            .is_none()
+        );
         // Followed, but not what the schema says (a missing field, one of another type).
         assert!(read("tableJoined", json!({})).is_err());
         assert!(read("tableJoined", json!({"tableId": "3", "stage": "pregame"})).is_err());
