@@ -119,6 +119,42 @@ const UNSUPPORTED_VARIANTS: [&str; 17] = [
     "Sudoku",
 ];
 
+/// The suits of the Ambiguous, Dual-Color and Matryoshka variants, and of their mixes. Since 15 December only a curated deck of
+/// them has the name of its set; the others name each suit ("Peach & Gold & Lime (3 Suits)").
+const UNSUPPORTED_SUITS: [&str; 31] = [
+    "Tomato",
+    "Mahogany",
+    "Carrot",
+    "Ruby",
+    "Emerald",
+    "Olive",
+    "Berry",
+    "Navy",
+    "Sky",
+    "Ice",
+    "Aqua",
+    "Ocean",
+    "Peach",
+    "Tangerine",
+    "Yam",
+    "Gold",
+    "Magenta",
+    "Violet",
+    "Cardinal",
+    "Maroon",
+    "Lime",
+    "Jungle",
+    "Jade",
+    "Tan",
+    "Cyan",
+    "Indigo",
+    "Cobalt",
+    "Geas",
+    "Beatnik",
+    "Plum",
+    "Taupe",
+];
+
 pub fn unsupported_table_options(
     empty_clues: bool,
     detrimental_characters: bool,
@@ -139,6 +175,9 @@ pub fn unsupported_table_options(
 /// Whether the bot knows that it cannot play the variant (and so can't analyse games of it either).
 pub fn is_unsupported_variant(name: &str) -> bool {
     UNSUPPORTED_VARIANTS.iter().any(|v| name.contains(v))
+        || name
+            .split(|c: char| !c.is_ascii_alphabetic())
+            .any(|word| UNSUPPORTED_SUITS.contains(&word))
 }
 
 #[cfg(test)]

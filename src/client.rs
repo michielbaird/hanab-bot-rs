@@ -1609,8 +1609,14 @@ mod variant_support_tests {
         assert!(is_unsupported_variant("Rainbow & Blind Fours (5 Suits)"));
         assert!(is_unsupported_variant("Up or Down (6 Suits)"));
         assert!(is_unsupported_variant("Mute (No Variant)"));
+        // (A deck of a set's suits that is not a curated variant names each suit.)
+        assert!(is_unsupported_variant("Peach & Gold & Lime (3 Suits)"));
+        assert!(is_unsupported_variant("Ruby & Yam (4 Suits)"));
         assert!(!is_unsupported_variant("No Variant"));
         assert!(!is_unsupported_variant("Rainbow (6 Suits)"));
+        assert!(!is_unsupported_variant(
+            "Dark Rainbow & Light Pink (6 Suits)"
+        ));
     }
 
     #[test]
